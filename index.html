@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Extreme Offroad Life 3D</title>
+  <style>
+    *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+    #game{position:fixed;inset:0}.stats{position:fixed;z-index:3;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+    .pill{background:#07131dce;border:1px solid #ffffff55;border-radius:12px;padding:9px 12px;font-weight:bold;text-shadow:0 2px 3px #000}.title{color:#caff38;font-size:clamp(14px,3vw,22px)}
+    #money{color:#ffe45c}.garage-btn{position:fixed;z-index:4;right:12px;top:65px;border:0;border-radius:10px;padding:11px 14px;font-weight:bold;background:#caff38;color:#10200c}
+    #controls{position:fixed;z-index:3;left:12px;right:12px;bottom:15px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+    .pad{display:flex;gap:10px;pointer-events:auto}.ctrl{width:62px;height:62px;border-radius:50%;background:#07131dcc;border:2px solid #ffffff88;color:#fff;font-size:25px;display:grid;place-items:center;user-select:none}
+    #rightPad{flex-direction:column}.gas{height:82px;width:70px;border-radius:18px;background:#b8f52b!important;color:#10200c!important;font-size:14px}.brake{height:55px;width:70px;border-radius:15px;background:#e45b48!important;font-size:13px}
+    #garage{position:fixed;z-index:10;inset:0;background:#07111bf2;display:none;overflow:auto;padding:16px}#garage.show{display:block}
+    #garageHead{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-16px;background:#07111b;padding:10px 0}h1{font-size:clamp(20px,4vw,32px);margin:0;color:#caff38}
+    #garage button{border:0;border-radius:10px;padding:11px 14px;font-weight:bold;background:#caff38;color:#10200c}#filters{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+    #filters button{background:#233443;color:#fff}#filters button.active{background:#caff38;color:#10200c}
+    #cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;padding-bottom:20px}.car{background:linear-gradient(145deg,#263a4b,#111d28);border:1px solid #ffffff2a;border-radius:13px;padding:12px;min-height:145px}
+    .car.selected{border:2px solid #caff38}.car .emoji{font-size:35px}.car b{display:block;margin:5px 0}.muted{color:#b5c4d0;font-size:12px}.car button{width:100%;margin-top:8px;padding:9px}
+    #toast{position:fixed;z-index:20;left:50%;top:18%;transform:translateX(-50%);background:#caff38;color:#10200c;padding:10px 16px;border-radius:10px;font-weight:bold;display:none}
+    @media(min-width:800px){#controls{max-width:900px;left:50%;transform:translateX(-50%)}}
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div class="stats"><div class="pill title">EXTREME OFFROAD LIFE 3D</div><div class="pill" id="money">💵 500 $</div></div>
+  <button class="garage-btn" id="garageBtn">🚙 GARAŻ</button>
+  <div id="controls">
+    <div class="pad"><div class="ctrl" id="left">◀</div><div class="ctrl" id="right">▶</div></div>
+    <div class="pad" id="rightPad"><div class="ctrl gas" id="gas">GAZ ▲</div><div class="ctrl brake" id="brake">HAMULEC</div></div>
+  </div>
+  <div id="garage">
+    <div id="garageHead"><div><h1>GARAŻ • 50 pojazdów</h1><div class="muted">Kupuj pojazdy za pieniądze zdobyte w grze.</div></div><button id="closeGarage">WRÓĆ DO GRY ✕</button></div>
+    <div id="filters"></div><div id="cars"></div>
+  </div>
+  <div id="toast"></div>
+  <script type="module">
+    import * as THREE from "./node_modules/three/build/three.module.js";
+
+    const state = JSON.parse(localStorage.offroadSave || "null") || {money:500,owned:[0],selected:0};
+    const save=()=>localStorage.offroadSave=JSON.stringify(state);
+    const moneyEl=document.querySelector("#money");
+    function updateMoney(){moneyEl.textContent=`💵 ${state.money} $`;}
+    updateMoney();
+
+    const mount=document.querySelector("#game");
+    const scene=new THREE.Scene();
+    scene.background=new THREE.Color(0x9bc7df);
+    scene.fog=new THREE.Fog(0x9bc7df,75,250);
+    const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+    const renderer=new THREE.WebGLRenderer({antialias:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+    renderer.setSize(innerWidth,innerHeight);
+    renderer.shadowMap.enabled=true;
+    mount.appendChild(renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xdff2ff,0x59613b,2));
+    const sun=new THREE.DirectionalLight(0xffffff,2.1);
+    sun.position.set(-35,55,25);sun.castShadow=true;scene.add(sun);
+
+    const mat=(color,rough=.85)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x657b43));
+    ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+    function box(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+    function road(x,z,w,d,rot=0){const o=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat(0x88765a));o.rotation.set(-Math.PI/2,0,rot);o.position.set(x,.005,z);scene.add(o)}
+    road(0,0,13,220);road(0,-35,100,10);road(0,35,100,10);
+
+    for(let i=0;i<16;i++){
+      const x=(i%2?1:-1)*(17+Math.random()*65),z=-95+i*13;
+      const hill=new THREE.Mesh(new THREE.ConeGeometry(8+Math.random()*10,12+Math.random()*18,6),mat(i%2?0x71835a:0x87916b));
+      hill.position.set(x,5,z);scene.add(hill);
+    }
+    for(let i=0;i<55;i++){
+      const x=(Math.random()-.5)*180,z=(Math.random()-.5)*190;if(Math.abs(x)<10)continue;
+      box(.5,2.5,.5,mat(0x59402a),x,1.25,z);
+      const crown=new THREE.Mesh(new THREE.ConeGeometry(1.8,5,7),mat(0x245b36));crown.position.set(x,4,z);scene.add(crown);
+    }
+    for(let i=0;i<5;i++){const ramp=box(7,1.1,5,mat(0x9c6d3e),-12+i*8,.55,-30-i*22);ramp.rotation.x=-.18}
+    const ramp=box(9,1,7,mat(0x9c6d3e),18,.5,20);ramp.rotation.x=-.2;
+    for(let i=0;i<12;i++){const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1+Math.random()*1.5),mat(0x77796f));rock.position.set((Math.random()-.5)*45,.7,(Math.random()-.5)*130);rock.scale.y=.7;scene.add(rock)}
+
+    const coins=[];
+    const coinMat=new THREE.MeshStandardMaterial({color:0xffe45c,emissive:0x665200,roughness:.3});
+    for(let i=0;i<24;i++){const coin=new THREE.Mesh(new THREE.OctahedronGeometry(.85),coinMat);coin.position.set((Math.random()-.5)*70,1.3,(Math.random()-.5)*140);coin.castShadow=true;scene.add(coin);coins.push(coin)}
+
+    const vehicleColors=[0xcaff38,0x41a5ff,0xff684d,0xffbd45,0xb66cff,0xececec];
+    const vehicleType=[["CROSS","🏍️"],["QUAD","🛞"],["4X4","🚙"],["BUGGY","🏎️"],["ENDURO","🏍️"]];
+    const names=["Cross 125","Cross 250","Cross 300","Cross 350","Cross 450","Cross Pro","Dirt King","Trail X","Mud Rider","Storm 450","Racer MX","Raptor MX","Blaze 2T","Titan Cross","Wild MX","Quad 90","Quad 125","Quad 250","Quad 300","Quad 400","Quad Sport","Mud Quad","Raptor ATV","Desert ATV","Trail Quad","King Quad","Beast ATV","4x4 Scout","4x4 Ranger","4x4 Mudster","4x4 Titan","4x4 Storm","4x4 Hunter","4x4 Rock","4x4 Beast","4x4 Legend","4x4 Extreme","Buggy Mini","Buggy Sport","Buggy Desert","Buggy Turbo","Buggy X","Buggy Pro","Sand Viper","Dune Beast","Enduro Classic","Enduro Trail","Enduro X","Enduro Pro","Trail Master"];
+    const vehicles=names.map((name,i)=>({name,type:vehicleType[i<15?0:i<27?1:i<37?2:i<45?3:4][0],emoji:vehicleType[i<15?0:i<27?1:i<37?2:i<45?3:4][1],price:i===0?0:250+i*180,color:vehicleColors[i%vehicleColors.length]}));
+
+    const player=new THREE.Group();scene.add(player);
+    const body=box(3,1.15,5,mat(vehicles[state.selected].color,.5),0,1.2,0,player);
+    box(2.3,.8,2.2,mat(0x252a30),0,2.05,-.2,player);
+    const wheels=[];
+    [[-1.55,1.05,-1.65],[1.55,1.05,-1.65],[-1.55,1.05,1.65],[1.55,1.05,1.65]].forEach(p=>{
+      const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.85,.85,.55,14),mat(0x101214));wheel.rotation.z=Math.PI/2;wheel.position.set(...p);wheel.castShadow=true;player.add(wheel);wheels.push(wheel);
+    });
+    let heading=0,speed=0;
+
+    function spawnCoin(coin){coin.visible=true;coin.position.set((Math.random()-.5)*70,1.3,(Math.random()-.5)*140)}
+    function toast(text){const el=document.querySelector("#toast");el.textContent=text;el.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display="none",900)}
+
+    const controls={left:false,right:false,gas:false,brake:false};
+    function bindControl(id,key){const el=document.querySelector("#"+id);const on=e=>{e.preventDefault();controls[key]=true};const off=e=>{if(e)e.preventDefault();controls[key]=false};el.addEventListener("pointerdown",on);el.addEventListener("pointerup",off);el.addEventListener("pointercancel",off);el.addEventListener("pointerleave",off)}
+    bindControl("left","left");bindControl("right","right");bindControl("gas","gas");bindControl("brake","brake");
+    addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.key==="a")controls.left=true;if(e.key==="ArrowRight"||e.key==="d")controls.right=true;if(e.key==="ArrowUp"||e.key==="w")controls.gas=true;if(e.key==="ArrowDown"||e.key==="s")controls.brake=true});
+    addEventListener("keyup",e=>{if(e.key==="ArrowLeft"||e.key==="a")controls.left=false;if(e.key==="ArrowRight"||e.key==="d")controls.right=false;if(e.key==="ArrowUp"||e.key==="w")controls.gas=false;if(e.key==="ArrowDown"||e.key==="s")controls.brake=false});
+
+    const clock=new THREE.Clock();
+    function animate(){
+      requestAnimationFrame(animate);
+      const dt=Math.min(clock.getDelta(),.05);
+      if(document.querySelector("#garage").classList.contains("show")){renderer.render(scene,camera);return}
+      if(controls.gas)speed+=18*dt;
+      else if(controls.brake)speed-=28*dt;
+      else speed*=Math.pow(.985,dt*60);
+      speed=Math.max(-7,Math.min(17,speed));
+      if(controls.left)heading+=2.1*dt*(speed>=0?1:-1);
+      if(controls.right)heading-=2.1*dt*(speed>=0?1:-1);
+      player.rotation.y=heading;
+      player.position.x-=Math.sin(heading)*speed*dt;
+      player.position.z-=Math.cos(heading)*speed*dt;
+      player.position.x=Math.max(-100,Math.min(100,player.position.x));
+      player.position.z=Math.max(-150,Math.min(150,player.position.z));
+      const terrain=Math.abs(player.position.x)<7?1:Math.sin(player.position.x*.08+player.position.z*.06)*.55;
+      body.position.y=1.2+terrain*.12;wheels.forEach(w=>w.rotation.x-=speed*dt*.9);
+      coins.forEach(coin=>{coin.rotation.y+=dt*2;coin.position.y=1.3+Math.sin(performance.now*.002+coin.position.x)*.25;if(coin.visible&&coin.position.distanceTo(player.position)<3){coin.visible=false;state.money+=25;updateMoney();save();toast("+25 $");setTimeout(()=>spawnCoin(coin),3500)}});
+      const behind=new THREE.Vector3(-Math.sin(heading)*12,7,-Math.cos(heading)*12);
+      camera.position.lerp(player.position.clone().add(behind),.09);
+      camera.lookAt(player.position.x,1.5,player.position.z);
+      renderer.render(scene,camera);
+    }
+    animate();
+
+    const garage=document.querySelector("#garage"),cars=document.querySelector("#cars"),filters=document.querySelector("#filters");
+    function openGarage(){garage.classList.add("show");renderGarage("WSZYSTKO")}
+    function closeGarage(){garage.classList.remove("show")}
+    document.querySelector("#garageBtn").onclick=openGarage;document.querySelector("#closeGarage").onclick=closeGarage;
+    ["WSZYSTKO",...vehicleType.map(v=>v[0])].forEach((name,i)=>{const b=document.createElement("button");b.textContent=name;if(i===0)b.className="active";b.onclick=()=>{[...filters.children].forEach(x=>x.classList.remove("active"));b.classList.add("active");renderGarage(name)};filters.appendChild(b)});
+    function renderGarage(filter){
+      cars.innerHTML="";
+      vehicles.forEach((v,i)=>{
+        if(filter!=="WSZYSTKO"&&v.type!==filter)return;
+        const card=document.createElement("div");card.className="car"+(state.selected===i?" selected":"");
+        const owned=state.owned.includes(i);card.innerHTML=`<div class="emoji">${v.emoji}</div><b>${v.name}</b><div class="muted">${v.type} • ${100+i%40}%</div>`;
+        const b=document.createElement("button");
+        b.textContent=owned?(state.selected===i?"WYBRANY":"WYBIERZ"):`${v.price} $`;
+        b.onclick=()=>{if(owned){state.selected=i}else if(state.money>=v.price){state.money-=v.price;state.owned.push(i);state.selected=i}else{toast("Za mało pieniędzy");return}body.material.color.setHex(v.color);save();updateMoney();renderGarage(filter)};
+        card.appendChild(b);cars.appendChild(card);
+      });
+    }
+    addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+  </script>
+</body>
+</html>
