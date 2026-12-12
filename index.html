@@ -36,7 +36,7 @@
   </div>
   <div id="toast"></div>
   <script type="module">
-    import * as THREE from "./node_modules/three/build/three.module.js";
+    import * as THREE from "./vendor/three.module.js";
 
     const state = JSON.parse(localStorage.offroadSave || "null") || {money:500,owned:[0],selected:0};
     const save=()=>localStorage.offroadSave=JSON.stringify(state);
